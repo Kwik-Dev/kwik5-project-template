@@ -1,83 +1,99 @@
-name: Create Release
+name: Release template
+
+# One producer per release channel (docs/ci-and-deploy.md §9.3 in
+# Kwik-Dev/kwik5-siteground): **the template publishes the project skeleton and
+# nothing else.**
+#
+# This workflow used to do two things it did not own, and both are gone:
+#
+#   * it packaged `UXP/kwik-exporter` into the exporter's `.ccx`. The panel is
+#     built by `kwik5-exporter`, which now publishes it itself — this was the
+#     `develop`-vs-`main` race, because the exporter committed its bundle to
+#     `develop` while this workflow triggered on `main`.
+#   * it copied `update_kwik.sh`/`.bat` into `base-proj`. Those went with
+#     `Scripts/` in D19, so this step had already started failing; the module and
+#     skin install they performed is `kwik install`.
+#
+# What is left is what the tags are named after: a snapshot tag, `version.txt`
+# describing it, and GitHub's own source archive. `kwik new` clones the branch;
+# a pinned build reads the tag.
+#
+# `version.txt` is the template channel's identity (docs/ci-and-deploy.md §9.6.1).
+# Format: one `key=value` per line.
+#
+#   version       the snapshot this release is, i.e. the tag
+#   requires.cli  the oldest `kwik` that can create a project from this skeleton
+#
+# `requires.plugin` is deliberately absent: plugin releases are date snapshots
+# today, so a `>=` between two of them would compare strings and mean nothing.
+# It arrives with the plugin's semantic version (§9.6.1), not before.
 on:
   push:
     branches:
-    - main
+      - main
   workflow_dispatch:
 
+permissions:
+  contents: write
+
+concurrency:
+  group: release-template-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
-  CCX_Dir: kwik-exporter
-  CCX_NAME: com.kwiksher.kwik5
+  REQUIRES_CLI: ">=0.1.0"
 
 jobs:
-  build:
+  release:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    timeout-minutes: 10
     steps:
 
-    - name: checkout
-      uses: actions/checkout@v4
-      with:
-        fetch-depth: 0
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-    - name: Verify branch and list files
-      run: |
-        echo "Current Branch:"
-        git branch --show-current
-        echo "Recent Commits:"
-        git log -n 5 --oneline
-        echo "Listing files in Solar2D:"
-        ls -la Solar2D/
-
-    - name: Set Time
-      env:
-        TZ: 'Asia/Tokyo'
-      run: |
+      - name: Set the snapshot tag
+        env:
+          TZ: 'Asia/Tokyo'
+        run: |
           echo "CURRENT_DATETIME=$(date +'%Y%m%d-%H%M')" >> $GITHUB_ENV
 
-    - name: copy install shell
-      run : |
-        mkdir -p UXP/kwik-exporter/kwik/base-proj
-        cp update_kwik.sh UXP/kwik-exporter/kwik/base-proj
-        cp update_kwik.bat UXP/kwik-exporter/kwik/base-proj
-        cp -rf Solar2D UXP/kwik-exporter/kwik/base-proj
-        cp -rf Photoshop UXP/kwik-exporter/kwik/base-proj
+      # The skeleton now carries no executable, so the release does not assemble
+      # one: this file is the whole channel artifact beside GitHub's source
+      # archive.
+      - name: Write version.txt
+        run: |
+          set -eu
+          {
+            echo "version=${CURRENT_DATETIME}"
+            echo "requires.cli=${REQUIRES_CLI}"
+          } > version.txt
+          cat version.txt
 
-    - name: Rename for ccx
-      run: |
-        cd UXP
-        mv ${{env.CCX_Dir}} ${{env.CCX_NAME}}
+      - name: Tag and push
+        run: |
+          set -eu
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git tag -a "${CURRENT_DATETIME}" -m "Release ${CURRENT_DATETIME}"
+          git push origin "${CURRENT_DATETIME}"
 
-    - name: Archive Release exporter ccx
-      uses: TheDoctor0/zip-release@0.7.6
-      with:
-        type: 'zip'
-        directory: UXP
-        path:  ${{env.CCX_NAME}}
-        filename: ${{ env.CCX_NAME}}.exporter_PS.ccx
-        exclusions: '*.git*'
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.CURRENT_DATETIME }}
+          name: ${{ env.CURRENT_DATETIME }}
+          draft: false
+          prerelease: false
+          files: |
+            version.txt
+          body: |
+            Project skeleton snapshot ${{ env.CURRENT_DATETIME }}.
 
-    - name: Tag and Push
-      run: |
-        git config user.name github-actions
-        git config user.email github-actions@github.com
-        git tag -a "${{ env.CURRENT_DATETIME }}" -m "Release ${{ env.CURRENT_DATETIME }}"
-        git push origin "${{ env.CURRENT_DATETIME }}"
+            `requires.cli: ${{ env.REQUIRES_CLI }}`
 
-    - name: Create version.txt
-      run: |
-        echo "${{ env.CURRENT_DATETIME }}" > version.txt
-
-    - name: Create Release
-      id: create_release
-      uses: softprops/action-gh-release@v2
-      with:
-        tag_name: ${{ env.CURRENT_DATETIME }}
-        name: ${{ env.CURRENT_DATETIME }}
-        draft: false
-        prerelease: false
-        files: |
-          UXP/*.ccx
-          version.txt
-
+            Source archive: GitHub's `Source code (zip|tar.gz)` for this tag.
+            The plugin tarball and the Photoshop panel are published by
+            `kwik5-plugin` and `kwik5-exporter` respectively.
