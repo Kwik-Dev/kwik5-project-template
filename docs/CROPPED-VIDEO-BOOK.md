@@ -83,7 +83,7 @@ field costs 590 KB of texture per layer and re-uploads it every frame for pixels
 that key straight out.
 
 Measure, never author, the box: the character moves, and a hand-typed box goes
-stale the moment a take is re-rendered. `Scripts/render_local.py --autocrop`:
+stale the moment a take is re-rendered. ``kwik script run render_local` --autocrop`:
 
 1. decodes the finished take and unions the non-key pixels across **all** frames;
 2. grows the box by ≥10 px (the purity probe samples an 8 px border band);
@@ -92,8 +92,8 @@ stale the moment a take is re-rendered. `Scripts/render_local.py --autocrop`:
 5. encodes `clip.ogv` with `--crop x:y:w:h`, leaving `clip.mp4` full-canvas.
 
 ```bash
-Scripts/render_local.py --shot chroma_split_<page>_friend --promote --autocrop
-Scripts/render_local.py --shot chroma_split_<page>_friend --reencode --autocrop  # no re-render
+kwik script run render_local --shot chroma_split_<page>_friend --promote --autocrop
+kwik script run render_local --shot chroma_split_<page>_friend --reencode --autocrop  # no re-render
 ```
 
 ### What cropping buys, and what it costs
@@ -224,11 +224,11 @@ identical art behind the cast.
 ## 6. Gates
 
 ```bash
-.venv/bin/python Scripts/chroma_key.py probe out/<slug>/clip.ogv --color '#00B140'   # per layer
-.venv/bin/python Scripts/identity_check.py                                          # cast, shape, colour
-.venv/bin/python Scripts/identity_check.py --json                                   # {"takes": …, "bad": …}
-.venv/bin/python Scripts/video_stories.py --check
-Scripts/build_book.sh --check
+kwik script run chroma_key probe out/<slug>/clip.ogv --color '#00B140'   # per layer
+kwik script run identity_check                                          # cast, shape, colour
+kwik script run identity_check --json                                   # {"takes": …, "bad": …}
+kwik script run video_stories --check
+the three-step stills chain: kwik script run fountain2pages, `create_layered_psd`, `layers2lua` --check
 ```
 
 `identity_check.py` compares each take with the plate it was rendered from

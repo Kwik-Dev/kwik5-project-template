@@ -19,8 +19,8 @@ Photoshop/<book>/_sprites/props/*.png
 ## 1. Build
 
 ```bash
-Scripts/build_sprites_book.sh            # build
-Scripts/build_sprites_book.sh --check    # verify only; non-zero if anything is stale
+kwik script run sprites_book            # build
+kwik script run sprites_book --check    # verify only; non-zero if anything is stale
 ```
 
 Four transforms, the same ones the story book uses, with `KWIK_BOOK` pointed at
@@ -45,7 +45,7 @@ ok: catalogue pages and generated files agree
 
 Nothing about the cast is written into this script:
 
-- **which characters have a page** — `CHARACTERS` from `Scripts/book.yaml`
+- **which characters have a page** — `CHARACTERS` from `book.yaml`
 - **which stills exist** — the files under `Photoshop/<book>/_sprites/<character>/`,
   plus `<character>.png` as the `standing` baseline
 - **props** — `_sprites/props/*.png`, on their own page
@@ -97,7 +97,7 @@ background, worse when scaled down. `fix_sprite_holes.py` closes them in two
 passes and only ever raises alpha, so the silhouette never grows:
 
 ```bash
-python3 Scripts/fix_sprite_holes.py Photoshop/<book>/_sprites/<character>/<pose>.png
+kwik script run fix_sprite_holes Photoshop/<book>/_sprites/<character>/<pose>.png
 ```
 
 Fill colour comes from the nearest fully opaque pixel (multi-source BFS), not a

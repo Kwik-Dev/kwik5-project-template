@@ -88,9 +88,9 @@ loop — do not collapse them.
 Write the table first, fill it as you go. Reference gates:
 
 ```bash
-Scripts/design_build.sh                 # regenerate the design book
-Scripts/design_build.sh --check         # CI: sources and generated files agree
-Scripts/page_sweep.sh                   # every page: capture, colours, errors, framing
+kwik script run design_sheets then `design_assets_html`                 # regenerate the design book
+kwik script run design_sheets then `design_assets_html` --check         # CI: sources and generated files agree
+kwik screenshot --book <book> --page <page>, per page                   # every page: capture, colours, errors, framing
 ```
 
 A sweep row is `page · colours · framing · errors · time`; `errors` counts Lua

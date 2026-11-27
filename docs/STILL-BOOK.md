@@ -6,13 +6,13 @@ authored as PSDs, exported to Lua, and drawn by the runtime with no GPU work.
 ## 1. Sources own the content
 
 ```
-Scripts/book.fountain          story: captions, cast tags, page order
+book.fountain          story: captions, cast tags, page order
 pages/<page>/page.layers.yaml  one file per page: layer list, geometry, assets
 Photoshop/<book>/              flat PSDs (one per page) + _sprites/ per character
-Scripts/fountain2pages.py      fountain → pages/<page>/page.layers.yaml
-Scripts/create_layered_psd.py  layers yaml → PSD
-Scripts/layers2lua.py          PSD / layers yaml → Solar2D layer lua
-Scripts/build_book.sh          the whole chain;  --check for CI
+kwik script run fountain2pages      fountain → pages/<page>/page.layers.yaml
+kwik script run create_layered_psd  layers yaml → PSD
+kwik script run layers2lua          PSD / layers yaml → Solar2D layer lua
+the three-step stills chain: kwik script run fountain2pages, `create_layered_psd`, `layers2lua`          the whole chain;  --check for CI
 ```
 
 Nothing downstream is hand-written. The Fountain owns story, the layers YAML
@@ -22,8 +22,8 @@ generated from them.
 ## 2. The build, and the gate
 
 ```bash
-Scripts/build_book.sh            # fountain → layers → PSD → Lua → assets
-Scripts/build_book.sh --check    # verify only; exit 1 on drift
+the three-step stills chain: kwik script run fountain2pages, `create_layered_psd`, `layers2lua`            # fountain → layers → PSD → Lua → assets
+the three-step stills chain: kwik script run fountain2pages, `create_layered_psd`, `layers2lua` --check    # verify only; exit 1 on drift
 ```
 
 `--check` is the contract that makes the rest trustworthy: it rebuilds in memory
@@ -31,7 +31,7 @@ and diffs against the tree. Wire it into CI and into every "done" claim. In the
 reference project it reports e.g. `ok: 9/9 steps, sources and generated files
 agree`.
 
-**Still art has its own review bench**: `Scripts/build_sprites_book.sh` builds the
+**Still art has its own review bench**: `kwik script run sprites_book` builds the
 `<book>_sprites` catalogue, every pose side by side over a panel — see
 [`SPRITE-BOOK.md`](SPRITE-BOOK.md).
 
@@ -91,8 +91,8 @@ count, framing verdict, Lua error count and a timestamp into a log. That log is
 the evidence behind "17/17 pages pass" — keep it as a build artefact.
 
 ```bash
-Scripts/page_sweep.sh              # all pages
-Scripts/page_sweep.sh text sync    # named pages only
+kwik screenshot --book <book> --page <page>, per page              # all pages
+kwik screenshot --book <book> --page <page>, per page text sync    # named pages only
 ```
 
 Capture in **production** mode: the editor paints its own chrome (a green page
@@ -101,7 +101,7 @@ be true of the run it describes.
 
 ## 7. Gate list before calling a still book done
 
-1. `Scripts/build_book.sh --check` → *sources and generated files agree*.
+1. ``kwik script run fountain2pages --check`, `create_layered_psd --check`, `layers2lua --check`` → *sources and generated files agree*.
 2. Page sweep → every page captured, 0 Lua errors, framing verdict recorded.
 3. No generated file edited by hand (`git grep "do not edit by hand" -- <file>`).
 4. Assets present where layers expect them — a missing image logs a warning and

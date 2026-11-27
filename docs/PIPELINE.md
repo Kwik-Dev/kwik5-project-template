@@ -2,7 +2,7 @@
 
 Every script that turns an authoring source into a running book. The scripts are
 generic; a **book** is the data that makes them concrete, and that data lives in
-one file: `Scripts/book.yaml` (see §2).
+one file: `book.yaml` (see §2).
 
 ```
 book.fountain ──fountain2pages──> Photoshop/<book>/<page>/page.{model.md,layers.yaml,audios.yaml}
@@ -19,15 +19,15 @@ book.fountain ──fountain2pages──> Photoshop/<book>/<page>/page.{model.md
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install -r Scripts/requirements.txt
-python3 Scripts/book_config.py          # what the pipeline sees of your book
+.venv/bin/pip install -r kwik script run's own venv (`~/.kwik/venv`)
+kwik script run book_config          # what the pipeline sees of your book
 ```
 
-`Scripts/requirements.txt` carries the four hard dependencies (`pyyaml`,
+``kwik script run`'s own venv (`~/.kwik/venv`)` carries the four hard dependencies (`pyyaml`,
 `pillow`, `numpy`, `psd-tools`); `scipy` is optional and only speeds up
 `identity_check.py`.
 
-## 2. `Scripts/book.yaml` — the only book-shaped file
+## 2. `book.yaml` — the only book-shaped file
 
 ```yaml
 book: book                 # Solar2D app name AND Photoshop/<book> page tree name
@@ -51,8 +51,8 @@ Nothing downstream carries a cast, a placement or an art-direction clause of its
 own, so a second book is a second YAML file:
 
 ```bash
-BOOK_YAML=Scripts/book.other.yaml python3 Scripts/build_book.sh
-BOOK=other python3 Scripts/book_config.py
+BOOK_YAML=book.other.yaml python3 the three-step stills chain: kwik script run fountain2pages, `create_layered_psd`, `layers2lua`
+BOOK=other kwik script run book_config
 ```
 
 `paths.py` is the other seam — it derives every path from `book`:
@@ -65,13 +65,27 @@ BOOK=other python3 Scripts/book_config.py
 | installed PNGs | `Solar2D/App/<book>/assets/images/<page>/<layer>.png` |
 | clips / audio | `Solar2D/App/<book>/assets/{videos,audios}/` |
 
-## 3. Scripts
+## 3. The tools
+
+**None of these files are in this repository** (D19). Each one is embedded in `kwik` and runs as
+`kwik script run <stem>` — the stem is the filename without `.py`, which is the left column below:
+
+```bash
+kwik script list                      # the whole set, with digests and required packages
+kwik script which create_layered_psd  # where it resolves, and why
+kwik script run create_layered_psd Photoshop/<book>/p1/page.layers.yaml
+```
+
+`kwik script run` verifies the set against its manifest, materialises it into a temporary directory,
+checks the venv has `requires:`, and runs it with `cwd=<project>` — so `book.yaml`, `Photoshop/` and
+`Solar2D/` resolve from the book. Python itself is never a prerequisite: `kwik setup` can build
+`~/.kwik/venv`. The filenames below are the names to give `kwik script run`.
 
 **Sources → page tree**
 
 | script | does |
 |---|---|
-| `fountain2pages.py` | `Scripts/book.fountain` → `page.model.md`, `page.layers.yaml`, `page.audios.yaml`; `--check` fails if the tree is stale |
+| `fountain2pages.py` | `book.fountain` → `page.model.md`, `page.layers.yaml`, `page.audios.yaml`; `--check` fails if the tree is stale |
 | `fountain2pages.py --page` | re-emit one page only |
 
 **Page tree → Photoshop**
@@ -79,12 +93,12 @@ BOOK=other python3 Scripts/book_config.py
 | script | does |
 |---|---|
 | `create_layered_psd.py` | `page.layers.yaml` → `page.psd` + one processed PNG per layer; `--check`, `--dataset`; also owns `chroma_key()` / `dominant_border_color()` used by the video scripts |
-| `create_scene_psd.py` | the older, standalone scene tool: a plain `scene_layers.yaml` → PSD, no page tree, no page geometry contract |
+| ~~`create_scene_psd.py`~~ | **removed** — a reduced copy of `create_layered_psd.py` (188 lines, no `fit_to`, no `extend`, no scrim). It does not ship: a PSD written by it loses its bleed. Use `create_layered_psd` |
 | `psd_thumbnails.py` | embeds a thumbnail into a `page.psd` |
 | `upscale_plates.py` | deterministic 2× backdrop plate enlargement (lanczos / external engine) |
 | `frame_proof.py` | renders one page's composites to PNG for review |
 | `sprites_book.py` | authors the `<book>_sprites` catalogue pages from the sprite tree; `--check` for staleness |
-| `build_sprites_book.sh` | the catalogue gate: pages → PSD/PNG → Lua + installed assets → asset gate; `--check` |
+| `sprites_book` (the `--check` gate) | the catalogue gate: pages → PSD/PNG → Lua + installed assets → asset gate; `kwik script run sprites_book --check` |
 | `fix_sprite_holes.py` | closes the transparent pinholes a chroma key leaves inside a cut-out sprite |
 
 **Page tree → Solar2D**
@@ -92,7 +106,7 @@ BOOK=other python3 Scripts/book_config.py
 | script | does |
 |---|---|
 | `layers2lua.py` | `page.layers.yaml` → `components/<page>/layers/*.lua`; `--all` for the whole tree |
-| `build_book.sh` | the whole gate: fountain → PSD/PNG → Lua; `--check` mode for CI |
+| the three-step chain | the whole gate: `fountain2pages` → `create_layered_psd` → `layers2lua`; each takes its own `--check` for CI |
 
 **Video**
 
@@ -228,7 +242,7 @@ Composition: the whole scene inside a 3:2 landscape frame, nothing essential nea
 Read what a page will actually send before rendering:
 
 ```bash
-python3 -c "import sys;sys.path.insert(0,'Scripts');import render_pages as r;print(r.parse_model('p3'))"
+kwik script run render_pages --help          # the set imports itself from a materialised copy
 ```
 
 If a plate prompt ever seems ignored, that call is the answer: `parse_model()` falls back
@@ -266,7 +280,7 @@ cast:
 ```
 
 ```bash
-python3 Scripts/render_layered.py --poses hero:walking    # -> _sprites/hero/walking.png
+kwik script run render_layered --poses hero:walking    # -> _sprites/hero/walking.png
 ```
 
 Only the pose clause changes between stills of the same character — identity and art
@@ -296,11 +310,11 @@ somebody to fill the space.
 ## 6. Gates
 
 ```bash
-python3 Scripts/fountain2pages.py --check      # the authored page tree is current
-Scripts/build_book.sh --check                  # every generated file agrees with its source
-.venv/bin/python Scripts/video_stories.py --check
-python3 Scripts/overscan_check.py
-python3 Scripts/asset_gate.py
+kwik script run fountain2pages --check      # the authored page tree is current
+the three-step stills chain: kwik script run fountain2pages, `create_layered_psd`, `layers2lua` --check                  # every generated file agrees with its source
+kwik script run video_stories --check
+kwik script run overscan_check
+kwik script run asset_gate
 ```
 
 All gates are read-only in `--check` mode; without it they rewrite their outputs.
@@ -323,7 +337,7 @@ these exact scripts, with all four variants side by side:
 | design | `design_build.sh` and the `<book>_design` app |
 
 Read it as an *example of the shape* — its cast, placements and art direction are
-that book's, and belong in your `Scripts/book.yaml`, not here. Its
+that book's, and belong in your `book.yaml`, not here. Its
 `docs/VIDEO-HANDOFF.md` is the long-form account of every trap the pipeline hits
 (decoder pacing, oversized textures, transport fan-out, duplicate cast in split
 takes); this repo's `docs/` carries the rules, that one carries the war stories.

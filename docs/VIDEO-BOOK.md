@@ -8,13 +8,13 @@ per-character variant's (`CROPPED-VIDEO-BOOK.md`).
 ## 1. Sources
 
 ```
-Scripts/book.video.yaml        authored direction: beat, motion, camera, duration,
+book.video.yaml        authored direction: beat, motion, camera, duration,
                                chroma contract, keyed pages, chroma_shots
-Scripts/video_stories.py       → Photoshop/<book>/video/{stories.yaml,plan.json,requests/*}
+kwik script run video_stories       → Photoshop/<book>/video/{stories.yaml,plan.json,requests/*}
                                 → Solar2D/App/<book>/  (the whole Kwik book)
-Scripts/render_local.py        queue a render, wait, promote, encode
-Scripts/to_ogv.py              mp4 → Theora (+ verify)
-Scripts/chroma_key.py          probe a chroma field; key to alpha for stills
+kwik script run render_local        queue a render, wait, promote, encode
+kwik script run to_ogv              mp4 → Theora (+ verify)
+kwik script run chroma_key          probe a chroma field; key to alpha for stills
 ```
 
 `book.video.yaml` is a *source* like the Fountain: story stays in the Fountain,
@@ -36,7 +36,7 @@ separate plate is rendered on a flat field and keyed in the engine.
 * Probe every take before promoting it:
 
 ```bash
-.venv/bin/python Scripts/chroma_key.py probe out/<slug>/clip.mp4 --color '#00B140'
+kwik script run chroma_key probe out/<slug>/clip.mp4 --color '#00B140'
 # verdict ok, purity_median 1.0  (gate: min_key_purity 0.90)
 ```
 
@@ -58,11 +58,11 @@ The delivery plan (`requests/*.json`) is a separate thing: 1280×720 / 97 frames
 30 steps / `wan22-5b` for a GPU host. Do not "fix" the local profile to match it.
 
 ```bash
-Scripts/render_local.py --list                  # done / pending per page
-Scripts/render_local.py --page <slug>           # render + encode one page
-Scripts/render_local.py --all-pending
-Scripts/render_local.py --page <slug> --chroma  # flat-field take
-python3 Scripts/video_stories.py --app          # regenerate the book
+kwik script run render_local --list                  # done / pending per page
+kwik script run render_local --page <slug>           # render + encode one page
+kwik script run render_local --all-pending
+kwik script run render_local --page <slug> --chroma  # flat-field take
+kwik script run video_stories --app          # regenerate the book
 ```
 
 **Order is enforced, not suggested.** `video_stories.py --app` refuses to run when
@@ -133,10 +133,10 @@ needs it, and a 16:9-only class silently stretches a cropped texture.
 ## 7. Gates before calling a video book done
 
 ```bash
-python3 Scripts/video_stories.py --check     # generated tree matches the sources
-Scripts/build_book.sh --check                # the page pipeline is still green
-Scripts/render_local.py --list               # N/N done
-.venv/bin/python Scripts/chroma_key.py probe out/<slug>/clip.ogv --color '#00B140'
+kwik script run video_stories --check     # generated tree matches the sources
+the three-step stills chain: kwik script run fountain2pages, `create_layered_psd`, `layers2lua` --check                # the page pipeline is still green
+kwik script run render_local --list               # N/N done
+kwik script run chroma_key probe out/<slug>/clip.ogv --color '#00B140'
 ```
 
 Then look at the book: every page plays, the transport reacts (restart, pause,
