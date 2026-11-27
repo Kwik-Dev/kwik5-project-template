@@ -99,7 +99,7 @@ kwik exporterにはこのリポジトリと同じコードベースが含まれ�
 
         <img src="./img/2025-07-17-11-36-25.png" width="600" class="popup-image">
 
-        [Solar2D URL scheme](https://github.com/kwiksher/kwik5-project-template/blob/main/Scripts/readme.md)
+        [Solar2D URL scheme](Solar2D/custom/components/ogv.lua)
 
        Windowsでは下記のようなURLをブラウザで入力できます
 

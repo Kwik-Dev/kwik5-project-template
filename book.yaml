@@ -4,8 +4,8 @@
 # Copy this file, rename the book, replace the cast and the placements, and the
 # pipeline builds your book. Nothing here is specific to any one story.
 #
-#   python3 Scripts/book_config.py        # what the pipeline sees
-#   BOOK_YAML=Scripts/book.other.yaml python3 Scripts/book.yaml   # a second book
+#   kwik script run book_config           # what the pipeline sees
+#   BOOK_YAML=book.other.yaml kwik script run book_config   # a second book
 #
 # Paths derived from `book`:
 #   Photoshop/<book>/<page>/page.model.md        authored model

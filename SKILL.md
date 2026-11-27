@@ -20,10 +20,14 @@ the variant doc you need:
 | per-character layered + cropped video | `docs/CROPPED-VIDEO-BOOK.md` |
 | plugin bench / test pages | `docs/DESIGN-BOOK.md` |
 
-The pipeline is in this repo already (`Scripts/`, plus
-`Solar2D/custom/components/ogv.lua`); `docs/PIPELINE.md` lists every script and
-the one file a book supplies, `Scripts/book.yaml`. Start a variant by copying
-`Scripts/book.yaml`, filling in the cast and placements, and running the gates.
+**This repo contains no scripts.** The pipeline is embedded in `kwik` (D19):
+`kwik script list` shows the set, `kwik script run <name>` runs one against this
+project, and `kwik script which <name>` says where it resolved. The only
+executable thing a project carries is its data — `book.yaml` at the root, the
+`.fountain`/`.video.yaml` sources, and `page.layers.yaml` per page. Start a
+variant by copying `book.yaml`, filling in the cast and placements, and running
+the gates. `docs/PIPELINE.md` still names each tool by filename; when it does,
+read that as `kwik script run <stem>`.
 
 For a working reference, read `biscuit-comes-home`
 (https://github.com/Kwik-Dev/biscuit-comes-home): a real book built with these
@@ -50,19 +54,24 @@ Two scale traps that cause "blank / quarter-size" pages: layers sized from
 1. **Decide the variant** with the table in `docs/BOOK-VARIANTS.md`. Cost anchor:
    one page clip ≈ **110 s** on an M5 Pro MPS box (14B i2v, 512×288, 25 frames,
    4 steps); a 3-cast cropped page ≈ 3× that.
-2. **Sources first.** Story in `Scripts/book.fountain`, moving-frame direction in
-   `Scripts/book.video.yaml`, page geometry in `pages/<page>/page.layers.yaml`.
+2. **Sources first.** Story in `book.fountain`, moving-frame direction in
+   `book.video.yaml`, page geometry in `pages/<page>/page.layers.yaml`.
    Everything under `Solar2D/App/` is generated.
 3. **Build.**
    ```bash
-   Scripts/build_book.sh                 # stills/PSD chain
-   .venv/bin/python Scripts/video_stories.py --app    # video book(s)
+   kwik script run fountain2pages          # sources -> page models + page.layers.yaml
+   kwik script run create_layered_psd      # one page: page.layers.yaml -> page.psd + png/
+   kwik script run layers2lua              # page.psd -> Solar2D components and assets
+   kwik script run video_stories --app     # video book(s)
    ```
+   `create_layered_psd` is the **only** PSD writer in the set (752 lines: `fit_to`,
+   `extend: mirror`, the caption scrim). If you find a shorter one anywhere, it is
+   the reduced copy that produces a PSD with no overscan — do not use it.
 4. **Render video** (GPU host needed):
    ```bash
-   .venv/bin/python Scripts/render_local.py --list
-   .venv/bin/python Scripts/render_local.py --page <slug>
-   .venv/bin/python Scripts/render_local.py --shot <shot-id> --promote --autocrop
+   kwik script run render_local --list
+   kwik script run render_local --page <slug>
+   kwik script run render_local --shot <shot-id> --promote --autocrop
    ```
 5. **Verify before claiming done** — see gates below.
 6. **Look at it.** Run the Simulator and confirm with a capture. Captures are the
@@ -96,11 +105,11 @@ Two scale traps that cause "blank / quarter-size" pages: layers sized from
 ## Gates
 
 ```bash
-Scripts/build_book.sh --check                  # stills: sources and generated agree
-.venv/bin/python Scripts/video_stories.py --check   # video: derived tree matches sources
-.venv/bin/python Scripts/render_local.py --list     # N/N renders done
-.venv/bin/python Scripts/chroma_key.py probe out/<slug>/clip.ogv --color '#00B140'
-Scripts/page_sweep.sh                          # per-page capture + error count
+kwik script run video_stories --check           # video: derived tree matches sources
+kwik script run render_local --list            # N/N renders done
+kwik script run chroma_key probe out/<slug>/clip.ogv --color '#00B140'
+kwik screenshot --pages                        # per-page capture (was page_sweep.sh)
+kwik run                                       # the Simulator, with the project's log
 ```
 
 A page is done when: it renders in production mode, the capture shows what it is

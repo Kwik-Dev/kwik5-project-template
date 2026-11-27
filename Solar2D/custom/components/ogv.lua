@@ -527,7 +527,7 @@ function M.set(target)
         -- The clip fills its box at the clip's own aspect. Every page take is
         -- 16:9, but a split take is encoded cropped to one character and is
         -- then taller than it is wide — forcing 16:9 on it would stretch the
-        -- texture. `aspect` (w/h) is emitted by Scripts/video_stories.py from
+        -- texture. `aspect` (w/h) is emitted by `kwik script run video_stories` from
         -- the shot's crop box; without it the page's 16:9 rule stands.
         local aspect = tonumber(p.aspect)
         if not aspect or aspect <= 0 then aspect = 16 / 9 end
