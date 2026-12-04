@@ -158,9 +158,36 @@ Driving the Windows Simulator from a WSL shell costs specific, repeatable traps:
   setsid powershell.exe -NoProfile -Command "…" > /tmp/launch.log 2>&1 < /dev/null &
   sleep 15; tr -d '\r' < /tmp/launch.log | tail -5
   ```
-* **UNC paths do not work.** `-project \\wsl.localhost\Ubuntu\…` → *Windows cannot
-  find …*. `rsync -a --exclude .git Solar2D/ Photoshop/ Scripts/` to a native path
-  first — and remember the copy is a snapshot.
+* **UNC works for the exe; it is `kwik run -project` that fails.**
+  `kwik run . -project \\wsl.localhost\Ubuntu\…` → *Windows cannot find …*. But
+  handing the Simulator the project's `main.lua` as its **positional** argument loads
+  a WSL tree directly — verified 2026-11-12, book and page list came up, page
+  rendered:
+  ```bash
+  powershell.exe -NoProfile -Command "Start-Process -FilePath 'C:\Program Files (x86)\Corona Labs\Corona\Corona Simulator.exe' `
+    -ArgumentList '\\\\wsl.localhost\\Ubuntu\\home\\<user>\\<repo>\\Solar2D\\main.lua'"
+  ```
+  `rsync -a --exclude .git Solar2D/ Photoshop/ Scripts/` to a native path is still
+  faster for sweeps and captures; the UNC launch is what to reach for when you only
+  need to *look* at a page, because it cannot go stale.
+* **Launching the exe directly skips the skin.** `Scripts/startSolar2D.bat` sets the
+  device in the registry *before* starting; a bare `Start-Process` inherits whatever
+  device was last picked, so the book opens without the editor skin. Set it yourself:
+  ```bash
+  reg add "HKCU\Software\Ansca Corona\Corona Simulator\Preferences" /v Device /t REG_SZ /d KwikEditorLandscape /f
+  ```
+* **`env.page` is read at launch, not on reload.** Editing `env.page` in
+  `Solar2D/main.lua` needs the Simulator **restarted** — Ctrl+R / Hardware → Reload
+  does not re-run the launch config — and clicks synthesised into the page list
+  (`mouse_event`) do not change pages. `Get-Process Corona* | Stop-Process -Force`,
+  then relaunch.
+* **Capture geometry comes from `GetWindowRect`, not from the screenshot.** It is
+  DPI-aware physical pixels and maps 1:1 onto a `CopyFromScreen` capture, so a crop
+  stays reproducible across runs:
+  ```powershell
+  # -> (110,226)-(1090,879) on a 2048x1280 desktop
+  GetWindowRect($p.MainWindowHandle, [ref]$rect)
+  ```
 * **Check for a live instance before relaunching**, and only relaunch if the project
   path differs:
   `Get-CimInstance Win32_Process -Filter "Name='Corona Simulator.exe'" | % { $_.ProcessId, $_.CommandLine }`
@@ -169,6 +196,43 @@ Driving the Windows Simulator from a WSL shell costs specific, repeatable traps:
   the Corona Simulator Console window.
 * **`0 lines` in a captured log is not "clean"** — it means nothing was captured.
   Print the line count before drawing a conclusion.
+
+## Windows-side services (ComfyUI) from WSL
+
+The GPU renders on Windows and the pipeline runs in WSL; the seam between them has
+its own traps:
+
+* **WSL does not reach Windows on `localhost`.** A Windows service bound to
+  `0.0.0.0` answers on the host address, not on loopback — `http://127.0.0.1:8188/`
+  returns `000` from WSL:
+  ```bash
+  HOSTIP=$(ip route show default | awk '{print $3}')    # e.g. 172.17.112.1
+  curl -s -o /dev/null -w '%{http_code}\n' "http://$HOSTIP:8188/"   # 200
+  ```
+  Point the backend at that address, and confirm the service listens on `0.0.0.0`
+  (`comfyui-rocm-headless.bat` defaults `COMFY_LISTEN=0.0.0.0`; `127.0.0.1` is
+  WSL-unreachable).
+* **Start it detached, with its own working directory.** The ROCm launcher resolves
+  `python_env`, `logs/` and its tunable/triton cache paths relative to itself, so a
+  wrong cwd fails before it ever binds:
+  ```bash
+  powershell.exe -NoProfile -Command "Start-Process -FilePath 'C:\…\comfyui-rocm-headless.bat' `
+    -WorkingDirectory 'C:\…' -WindowStyle Hidden"
+  ```
+  It appends to `logs/comfyui-<yyyymmdd-HHMMSS>.log`. Tail that file; stdout is gone.
+* **A LoRA is only visible if it sits in a path ComfyUI searches.** A training output
+  living in WSL is not on that list — copy the `.safetensors` into the Windows
+  `models/loras/` and *prove* the name resolves instead of assuming:
+  ```bash
+  curl -s "$COMFY/object_info/LoraLoaderModelOnly" | grep -o 'my_lora\.safetensors'
+  ```
+* **Budget the render, not the request.** Measured on this box (AMD, ROCm): one
+  1024×1536 still at 9 steps took **678 s** — `Prompt executed in 00:11:18` in the
+  log. Poll `/history/<prompt_id>` with a timeout in the tens of minutes; a 60 s HTTP
+  timeout reads as a hang.
+* **`/mnt/c` is a 9p mount: bound every scan.** `find /mnt/c -maxdepth 4 …` with an
+  explicit timeout, or work from a path you already know. A bare recursive search for
+  an install directory takes minutes and returns nothing usable.
 
 ## Gates
 
@@ -202,7 +266,9 @@ kwik run .                          # log: .kwik/logs/simulator.log
 `kwik run` detaches and prints the pid; it discovers the Simulator install on both
 hosts (`Program Files (x86)` included). `--follow` keeps it attached. On Windows,
 run it from a **native** path — see the host rules above — and pass `--solar2d` only
-when discovery fails.
+when discovery fails. To look at a page on a WSL checkout without syncing anything,
+start the exe yourself with the project's `main.lua` over UNC (host rules, first
+bullet).
 
 Known noise in that log: `Cannot create path for resource file 'assets/…'` (the
 resolver probes the bare path before `App/<book>/…`), and
