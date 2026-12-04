@@ -40,7 +40,7 @@ untagged = both. Timings belong to a **box**, never to an OS.
 | | macOS | Windows |
 |---|---|---|
 | Simulator | `/Applications/Corona/…` | `…\Program Files (x86)\Corona Labs\Corona\Corona Simulator.exe` (32-bit install, still named `Corona`, identifies as **Solar2D Simulator**) |
-| launch | `kwik run .` | `kwik run .` — from a **native** path, never `\\wsl.localhost\…` |
+| launch | `kwik run .` | `kwik run .` — the CLI hands the Simulator the Windows form of the project path (`wslpath -w`), so a WSL checkout loads too; a native copy is still faster for sweeps and captures |
 | shell | `build_book.sh`, `page_sweep.sh` | Git Bash / WSL for the `.sh` scripts; `.bat` helpers exist (`create_book.bat`, `getLog.bat`) |
 | paths | POSIX, symlinks fine | native only; a copy to `C:\…` is a **snapshot** — re-sync after every change |
 | video plugin | fixed `plugin_movie.dylib`, see below | n/a |
@@ -149,7 +149,29 @@ Two scale traps that cause "blank / quarter-size" pages: layers sized from
 
 ## Windows / WSL host rules
 
-Driving the Windows Simulator from a WSL shell costs specific, repeatable traps:
+**`kwik run` already does the Windows half.** From a WSL shell it is the Linux
+binary driving a Windows program, and it crosses that boundary itself:
+
+* **the path.** It resolves the project, makes it absolute, and translates it with
+  `wslpath -w` — `C:\…` for a `/mnt/c` checkout, `\\wsl.localhost\…` for one in
+  the distro — before handing that to the Simulator. No `PowerShell` wrapper, and no
+  sync to a native path just to look at a page. `kwik run` prints the path it used
+  (`path handed to the Simulator: …`), which is the line to read when the Simulator
+  opens the wrong project.
+* **the console flag.** `-no-console` goes in **without a value** on Windows; with
+  one, the Simulator reads the value as a project path (see the trap above).
+* **`--singleton`.** It stops running Simulators with Windows' `tasklist`/`taskkill`
+  by image name, because `pgrep`/`kill` cannot see a Windows process.
+* **the skin.** `kwik run --editor --scale 2x` passes `-skin KwikEditorLandscape2x`
+  and patches the `scale` in `Solar2D/main.lua`.
+* **discovery** finds the 32-bit install in `Program Files (x86)`; `kwik doctor`
+  prints what it found, and `--solar2d` is only for a Simulator somewhere unusual.
+* **`kwik exporter`** resolves Photoshop the same way (the Windows installs, its
+  process, and `%APPDATA%` for the panel's plugin data), so the exporter bridge
+  needs no hand-written PowerShell either.
+
+What follows is for driving the Simulator **by hand** — a launch the CLI refuses, a
+skin it does not know, a capture — and it is where the traps that cost hours live:
 
 * **Never pipe a Windows GUI launch.** The child inherits the interop stdout handle,
   so `… | tr -d '\r' | head` waits for an EOF a GUI never sends — minutes of hang
@@ -158,11 +180,12 @@ Driving the Windows Simulator from a WSL shell costs specific, repeatable traps:
   setsid powershell.exe -NoProfile -Command "…" > /tmp/launch.log 2>&1 < /dev/null &
   sleep 15; tr -d '\r' < /tmp/launch.log | tail -5
   ```
-* **UNC works for the exe; it is `kwik run -project` that fails.**
-  `kwik run . -project \\wsl.localhost\Ubuntu\…` → *Windows cannot find …*. But
-  handing the Simulator the project's `main.lua` as its **positional** argument loads
-  a WSL tree directly — verified 2026-11-12, book and page list came up, page
-  rendered:
+* **UNC works for the `main.lua` argument, not for a project path.** Handing the
+  Simulator the project's `main.lua` as its **positional** argument loads a WSL tree
+  directly — verified 2026-11-12, book and page list came up, page rendered — and
+  that is the argument `kwik run` builds for you. A path pointed at
+  `\\wsl.localhost\…` any other way is what fails with *Windows cannot find …*.
+  By hand, it is:
   ```bash
   powershell.exe -NoProfile -Command "Start-Process -FilePath 'C:\Program Files (x86)\Corona Labs\Corona\Corona Simulator.exe' `
     -ArgumentList '\\\\wsl.localhost\\Ubuntu\\home\\<user>\\<repo>\\Solar2D\\main.lua'"
@@ -264,11 +287,10 @@ kwik run .                          # log: .kwik/logs/simulator.log
 ```
 
 `kwik run` detaches and prints the pid; it discovers the Simulator install on both
-hosts (`Program Files (x86)` included). `--follow` keeps it attached. On Windows,
-run it from a **native** path — see the host rules above — and pass `--solar2d` only
-when discovery fails. To look at a page on a WSL checkout without syncing anything,
-start the exe yourself with the project's `main.lua` over UNC (host rules, first
-bullet).
+hosts (`Program Files (x86)` included). `--follow` keeps it attached. On Windows a
+native path is still the faster place to work from, but it is no longer a
+requirement: `kwik run .` from a WSL checkout passes the UNC form of the path itself
+(host rules, first bullet). Pass `--solar2d` only when discovery fails.
 
 Known noise in that log: `Cannot create path for resource file 'assets/…'` (the
 resolver probes the bare path before `App/<book>/…`), and
