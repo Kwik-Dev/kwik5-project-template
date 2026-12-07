@@ -6,6 +6,12 @@
   - (Optional) Step 2-1: Use the update_kwik script for setup
 - Step 3: Run the Solar2D simulator with the code published by the Kwik exporter
 
+## Licences
+
+Kwik 5 is MIT (see [`LICENSE`](LICENSE)). The Lua libraries the template ships in
+`Solar2D/lua_modules/` are other people's work, listed with their licences and upstreams in
+[`THIRD-PARTY.md`](THIRD-PARTY.md).
+
 ## Step 1 – Install the Photoshop UXP Plugin (.ccx)
 
 You can download the Kwik exporter plugin for Photoshop from the releases page of this repository:
