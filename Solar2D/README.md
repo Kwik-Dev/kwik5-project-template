@@ -4,6 +4,11 @@ Copyright (C) 2022 kwiksher.com. All Rights Reserved.
 
 extlib folders contains the following libraries and they follow each license described below.
 
+> **The complete list is [`../THIRD-PARTY.md`](../THIRD-PARTY.md).** It covers everything in
+> `Solar2D/lua_modules/` — this section is the older, shorter list and has not kept up with the
+> modules the template has grown (`lustache`, `materialui`, `nanostores`, `spyric`, `inspect`,
+> `lunatest`, `metalua`, `formatter`, …), and it names two libraries the template no longer ships.
+
 * DMC classes, by David McCuskey
 * gTween class, by Josh Tynjala (modified by Kwiksher)
 * bTween class, by Josh Tynjala (modified by Kwiksher)
