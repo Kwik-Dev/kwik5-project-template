@@ -2,8 +2,25 @@ local M = {}
 --
 local widget = require("widget")
 --
-local  _W = display.safeActualContentWidth
-local  _H = display.safeActualContentHeight
+-- The rectangle the strip aligns to.
+--
+-- In editor mode that is the page frame the editor draws as the green guide: the same
+-- 480x320 box app.getPosition() maps design coordinates into, centred in the content.
+-- With the editor off there is no guide, so the strip hugs the safe area's edges instead.
+-- Exposed on the module because custom/components/thumbnailNavigation.lua places its opener
+-- on the same rectangle.
+local PAGE_W, PAGE_H = 480, 320
+
+local function stage()
+  local cw, ch = display.contentWidth, display.contentHeight
+  if kwikGlobal and kwikGlobal.editor then
+    return (cw - PAGE_W) / 2, (ch - PAGE_H) / 2, PAGE_W, PAGE_H
+  end
+  local sw = display.safeActualContentWidth or cw
+  local sh = display.safeActualContentHeight or ch
+  return (cw - sw) / 2, (ch - sh) / 2, sw, sh
+end
+M.stage = stage
 --
 local spacer = 10 --pixels distance between images
 --
@@ -41,59 +58,31 @@ M.new = function(_params, naviListener)
   end
 
   -- scrollview
+  local sx, sy, sw, sh = stage()
+  local band = (spacer * 2) + thumbH          -- thickness of a horizontal strip
+  local side = thumbW + (spacer * 2)          -- thickness of a vertical strip
   local nTop, nLeft, nWidth, nHeight, nVert, nHor
   -- background
   local nTop1, nLeft1, nWidth1, nHeight1
   --
   if (dire == "top") then
-    nTop    = 0
-    nLeft   = 0
-    nWidth  = _W
-    nHeight = (spacer * 2) + thumbH
-    nVert   = true
-    nHor    = false
-    --background
-    nTop1    = (thumbH + (spacer * 2)) / 2
-    nLeft1   = _W / 2
-    nWidth1  = _W
-    nHeight1 = (spacer * 2) + thumbH
+    nTop, nLeft, nWidth, nHeight = sy, sx, sw, band
+    nVert, nHor = true, false
+    nTop1, nLeft1, nWidth1, nHeight1 = sy + band / 2, sx + sw / 2, sw, band
   elseif (dire == "bottom") then
-    nTop    = _H - (thumbH + (spacer * 2))
-    nLeft   = 0
-    nWidth  = _W
-    nHeight = (spacer * 2) + thumbH
-    nVert   = true
-    nHor    = false
-    --background
-    nTop1    = _H - ((thumbH + (spacer * 2)) / 2)
-    nLeft1   = _W / 2
-    nWidth1  = _W
-    nHeight1 = (spacer * 2) + thumbH
+    nTop, nLeft, nWidth, nHeight = sy + sh - band, sx, sw, band
+    nVert, nHor = true, false
+    nTop1, nLeft1, nWidth1, nHeight1 = sy + sh - band / 2, sx + sw / 2, sw, band
   elseif (dire == "left") then
-    nTop    = 0
-    nLeft   = 0
-    nWidth  = thumbW + (spacer * 2)
-    nHeight = _H
-    nVert   = false
-    nHor    = true
-    --background
-    nTop1    = _H / 2
-    nLeft1   = (thumbW + (spacer * 2)) / 2
-    nWidth1  = thumbW + (spacer * 2)
-    nHeight1 = _H
+    nTop, nLeft, nWidth, nHeight = sy, sx, side, sh
+    nVert, nHor = false, true
+    nTop1, nLeft1, nWidth1, nHeight1 = sy + sh / 2, sx + side / 2, side, sh
   elseif (dire == "right") then
-    nTop    = 0
-    nLeft   = _W - (thumbW + (spacer * 2))
-    nWidth  = thumbW + (spacer * 2)
-    nHeight = _H
-    nVert   = false
-    nHor    = true
-    --background
-    nTop1    = _H / 2
-    nLeft1   = _W - ((thumbW + (spacer * 2)) / 2)
-    nWidth1  = thumbW + (spacer * 2)
-    nHeight1 = _H
+    nTop, nLeft, nWidth, nHeight = sy, sx + sw - side, side, sh
+    nVert, nHor = false, true
+    nTop1, nLeft1, nWidth1, nHeight1 = sy + sh / 2, sx + sw - side / 2, side, sh
   end
+  instance.stageW, instance.stageH = sw, sh
 
   -- print(nLeft1, nTop1, nWidth1, nHeight1)
   --creates the background
@@ -101,6 +90,7 @@ M.new = function(_params, naviListener)
   naviBackground.alpha = params.alpha
   naviBackground:setFillColor(params.backColor[1] / 255, params.backColor[2] / 255, params.backColor[3] / 255)
   instance.group:insert(naviBackground)
+
 
   --create navigation
   local navItems = display.newGroup()
@@ -193,16 +183,6 @@ M.new = function(_params, naviListener)
   instance.scrollView = scrollView
   instance.navItems = navItems
 
-  if (dire == "top") then
-    instance.group:translate(0, (display.contentHeight - display.safeActualContentHeight) / 2)
-  elseif (dire == "bottom") then
-    instance.group:translate(0, (display.contentHeight - display.safeActualContentHeight) / 2)
-  elseif (dire == "left") then
-    instance.group:translate((display.contentWidth - display.safeActualContentWidth) / 2, 0)
-  elseif (dire == "right") then
-    instance.group:translate((display.contentWidth - display.safeActualContentWidth) / 2, 0)
-  end
-
   --do not allow swipe of the next/previous page
   instance.group:addEventListener("touch", function(event) return true end)
 
@@ -212,11 +192,14 @@ M.new = function(_params, naviListener)
 
   function instance:hide ()
     self.group.alpha = 0
+    self.isVisible = false
+    M.isVisible = false
   end
 
   function instance:show()
-    print("show")
     self.group.alpha = 1
+    self.isVisible = true
+    M.isVisible = true
     --calculates current page in the scroll
     local function getIndex ()
       for i = 1, #sceneList do
@@ -228,16 +211,16 @@ M.new = function(_params, naviListener)
 
     local index = getIndex()
     local amount = 0
-    if (dire == "bottom" and self.scrollView.width > _W) then
+    if (dire == "bottom" and self.scrollView.width > self.stageW) then
       amount = (((index - 1) * spacer) + ((index - 1) * thumbW))
       self.scrollView:scrollToPosition {x = amount * -1, y = nil}
-    elseif (dire == "top" and self.scrollView.width > _W) then
+    elseif (dire == "top" and self.scrollView.width > self.stageW) then
       amount = (((index - 1) * spacer) + ((index - 1) * thumbW))
       self.scrollView:scrollToPosition {x = amount * -1, y = nil}
-    elseif (dire == "left" and self.scrollView.width > _H) then
+    elseif (dire == "left" and self.scrollView.width > self.stageH) then
       amount = (((index - 1) * spacer) + ((index - 1) * thumbH))
       self.scrollView:scrollToPosition {x = nil, y = amount * -1}
-    elseif (dire == "right" and self.scrollView.width > _H) then
+    elseif (dire == "right" and self.scrollView.width > self.stageH) then
       amount = (((index - 1) * spacer) + ((index - 1) * thumbH))
       self.scrollView:scrollToPosition {x = nil, y = amount * -1}
     end
@@ -252,7 +235,24 @@ M.new = function(_params, naviListener)
     self.timer = timer.performWithDelay( 5000, hideAgain )
   end
 
+  -- pageAction.lua calls show()/hide() on the MODULE (it cannot know which page's
+  -- instance exists), while the instance API stays the same. So the module keeps the
+  -- last instance it built and mirrors its visibility: one source of truth, so a page
+  -- change that hides the panel (thumbnailNavigation:didShow) cannot leave the
+  -- page.showHideNavigation toggle inverted.
+  instance.isVisible = false
+  M.instance = instance
   return instance
+end
+
+function M.show()
+  if M.instance then M.instance:show() end
+  M.isVisible = true
+end
+
+function M.hide()
+  if M.instance then M.instance:hide() end
+  M.isVisible = false
 end
 
 return M
